@@ -94,15 +94,16 @@ def main():
     print("\n=== lots_of_cells (2-cond) with pdf_file ===")
     loc.lots_of_cells(
         meta2, "condition", "cell_type", sample_id="sample",
-        label_order=["diseased", "control"], permutations=100, seed=0,
+        label_order=["diseased", "control"], seed=0,
         pdf_file=os.path.join(OUT, "abundance.pdf"),
     )
 
     print("\n=== lots_of_cells (>2-cond) + dynamics_chart with pdf_file ===")
-    # Add second time point to meta2
-    g = loc.lots_of_cells(meta2, "sample", "cell_type",
-                          label_order=list(sorted(meta2["sample"].unique()))[:3],
-                          permutations=80, seed=0, plot=False)
+    # Three ordered groups of two samples each
+    stage = {"S1": "early", "S2": "early", "S3": "mid", "S4": "mid", "S5": "late", "S6": "late"}
+    meta3 = meta2[meta2["sample"].isin(stage)].assign(stage=lambda d: d["sample"].map(stage))
+    g = loc.lots_of_cells(meta3, "stage", "cell_type", label_order=["early", "mid", "late"],
+                          sample_id="sample", seed=0, plot=False)
     loc.dynamics_chart(g, pdf_file=os.path.join(OUT, "dynamics.pdf"))
 
     print("\n=== entropy_score (2-cond) with pdf_file ===")

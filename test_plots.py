@@ -68,18 +68,17 @@ def main():
     print("Rendering plot_abundance_test via lots_of_cells (2 conds)...")
     res = loc.lots_of_cells(meta, "condition", "cell_type",
                             sample_id="sample",
-                            label_order=["mut", "wt"],
-                            permutations=200, seed=0)
+                            label_order=["mut", "wt"], seed=0)
     save("abundance_test")
     print(res)
 
     print("Rendering dynamics_chart (>2 conds)...")
-    gamma = loc.lots_of_cells(meta, "times", "cell_type",
+    trend = loc.lots_of_cells(meta, "times", "cell_type",
                               sample_id="sample",
                               label_order=["time 0h", "time 2h", "time 4h"],
-                              permutations=80, seed=0, plot=False)
-    loc.dynamics_chart(gamma); save("dynamics")
-    print(gamma)
+                              seed=0, plot=False)
+    loc.dynamics_chart(trend); save("dynamics")
+    print(trend)
 
     print("Rendering entropy_score plot...")
     loc.entropy_score(meta, "condition", "cell_type",

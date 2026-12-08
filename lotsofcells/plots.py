@@ -644,13 +644,15 @@ def density_chart(
 # ------------------------------------------------------------------
 
 def dynamics_chart(
-    gamma_results: pd.DataFrame,
+    trend_results: pd.DataFrame,
     scale_data: bool = False,
     figsize=(10, 8),
     pdf_file: Optional[str] = None,
 ):
-    """Visualize per-cell-type proportion dynamics across ordered groups."""
-    df = gamma_results.copy()
+    """Per-cell-type proportions across ordered groups (top) and the trend
+    (log2 fold change per step, ``trendFC``) with its 95% bootstrap CI (bottom),
+    from ``lots_of_cells`` with more than two groups."""
+    df = trend_results.copy()
     pct_cols = [c for c in df.columns if c.startswith("percent_in_")]
     if scale_data:
         scaled = df[pct_cols].apply(lambda r: (r - r.mean()) / r.std(ddof=1), axis=1)
@@ -665,22 +667,25 @@ def dynamics_chart(
         ax.plot(range(len(pct_cols)), df.loc[cov, pct_cols].values,
                 marker="s", color=color_map[cov], label=cov, lw=1.2)
         ax.text(len(pct_cols) - 0.95, df.loc[cov, pct_cols[-1]],
-                f"cor. {df.loc[cov, 'groupGammaCor']:.2f}",
+                f"{df.loc[cov, 'trendFC']:+.2f}/step",
                 fontsize=8, fontweight="bold", color=color_map[cov])
     ax.set_xticks(range(len(pct_cols)))
     ax.set_xticklabels(x_labels, rotation=20, ha="right")
+    ax.set_xlim(-0.15, len(pct_cols) - 1 + 0.4)          # room for the trendFC labels
     ax.set_ylabel("proportion")
     ax.set_title("Proportion dynamics across groups", fontweight="bold")
     ax.legend(bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8)
 
     ax2 = axes[1]
-    sorted_cov = df.sort_values("groupGammaCor").index.tolist()
+    sorted_cov = df.sort_values("trendFC").index.tolist()
     for cov in sorted_cov:
-        ax2.scatter(cov, df.loc[cov, "groupGammaCor"],
+        if {"CI95low", "CI95high"} <= set(df.columns):
+            ax2.vlines(cov, df.loc[cov, "CI95low"], df.loc[cov, "CI95high"],
+                       color=color_map[cov], lw=1.5, zorder=3)
+        ax2.scatter(cov, df.loc[cov, "trendFC"],
                     s=120, color=color_map[cov], edgecolor="black", zorder=4)
     ax2.axhline(0, color="darkgrey", lw=0.6)
-    ax2.set_ylim(-1, 1)
-    ax2.set_ylabel("Kendall correlation")
+    ax2.set_ylabel("log2 FC per step")
     ax2.tick_params(axis="x", rotation=45)
     ax2.grid(True, axis="y", alpha=0.3)
 

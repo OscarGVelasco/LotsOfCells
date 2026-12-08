@@ -316,52 +316,52 @@ def perm_pvalue(null: np.ndarray, obs, exact: bool,
     return count / n if exact else (count + 1) / (n + 1)
 
 
-def maxt_adjust(null: np.ndarray, obs, exact: bool,
-                alternative: str = "two-sided") -> np.ndarray:
-    """Westfall–Young step-down maxT adjusted p-values (family-wise error rate).
+def pooled_pvalue(null: np.ndarray, obs,
+                  alternative: str = "two-sided") -> Tuple[np.ndarray, int]:
+    """Permutation p-values against a null pooled across covariable levels.
 
-    Every statistic is standardised by the SD of its own permutation null,
-    ``z_j = obs_j / SD(null_j)``, so that cell types with different spreads
-    are comparable. The adjusted p-value of the k-th most extreme type is the
-    share of relabellings whose largest standardised statistic over that type
-    and every less extreme one reaches it (made monotone). The joint null keeps
-    the dependence between cell types (compositions sum to one), which is what
-    lets small cohorts pass, where Benjamini–Hochberg on per-type p-values
-    cannot get below the per-type floor times the number of types.
+    For small cohorts, where each level's own exact null has too few
+    relabellings (20 at 3 vs 3) to give small p-values. Each level's statistic
+    and null are standardised by the SD of its own null, ``z = obs / SD(null)``;
+    the p-value of a level is the share of all pooled standardised null values
+    (every relabelling × every level, the observed labelling included) at least
+    as extreme as its z. Approximate: it assumes the standardised nulls of the
+    levels have similar tails. Levels whose null is constant (SD 0) get p = 1
+    and are left out of the pool.
+
+    Returns ``(p, n_levels)``, ``n_levels`` being the number of levels pooled.
     """
     if alternative not in ALTERNATIVES:
         raise ValueError(f"alternative must be one of {ALTERNATIVES}")
     null = np.asarray(null, dtype=float)
     obs = np.asarray(obs, dtype=float)
     sd = null.std(axis=0, ddof=1)
-    sd = np.where(np.isfinite(sd) & (sd > 0), sd, np.inf)   # constant null: z = 0
-    z, zn = np.nan_to_num(obs / sd), np.nan_to_num(null / sd)
+    ok = np.isfinite(sd) & (sd > 0)
+    p = np.ones(obs.shape[0])
+    if not ok.any():
+        return p, 0
+    z, zn = obs[ok] / sd[ok], null[:, ok] / sd[ok]
     if alternative == "two-sided":
         z, zn = np.abs(z), np.abs(zn)
     elif alternative == "less":
         z, zn = -z, -zn
-    order = np.argsort(-z, kind="stable")                  # most extreme first
-    # u[b, i]: max over the i-th and every less extreme type in relabelling b
-    u = np.maximum.accumulate(zn[:, order][:, ::-1], axis=1)[:, ::-1]
-    tol = 1e-10 * np.maximum(1.0, np.abs(z[order]))
-    count = (u >= z[order] - tol).sum(axis=0)
-    n = null.shape[0]
-    p = count / n if exact else (count + 1) / (n + 1)
-    p = np.minimum(np.maximum.accumulate(p), 1.0)
-    out = np.empty_like(p)
-    out[order] = p
-    return out
+    pool = np.sort(zn.ravel())
+    tol = 1e-10 * np.maximum(1.0, np.abs(z))
+    p[ok] = (pool.size - np.searchsorted(pool, z - tol, side="left")) / pool.size
+    return p, int(ok.sum())
 
 
 def report_design(label_order: Sequence[str], group_idx: np.ndarray,
                   n_perms: int, exact: bool, p_min: float, verbose: bool,
-                  one_sided_hint: bool = True) -> None:
+                  one_sided_hint: bool = True, pooled_levels: int = 0) -> None:
     """Print the cohort design and the smallest achievable p-value."""
     if not verbose:
         return
     sizes = ", ".join(f"{l}: {int((group_idx == k).sum())}"
                       for k, l in enumerate(label_order))
     kind = "exact enumeration" if exact else "random relabellings"
+    if pooled_levels:
+        kind += f", null pooled across {pooled_levels} levels (approximate)"
     print(f"Sample-level permutation test — samples per group ({sizes}); "
           f"{n_perms:,} {kind}; smallest achievable p = {p_min:.4g}")
     if p_min > 0.05:

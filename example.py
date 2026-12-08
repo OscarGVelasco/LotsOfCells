@@ -44,24 +44,22 @@ def main():
         subtype_variable="cell_type",
         sample_id="sample",
         label_order=["mut", "wt"],
-        permutations=300,
         seed=0,
         plot=False,
     )
     print(res)
 
-    print("\n--- >2-condition gamma rank (time 0h, 2h, 4h) ---")
-    gamma = loc.lots_of_cells(
+    print("\n--- >2 ordered conditions: trend (time 0h, 2h, 4h) ---")
+    trend = loc.lots_of_cells(
         meta,
         main_variable="times",
         subtype_variable="cell_type",
         sample_id="sample",
         label_order=["time 0h", "time 2h", "time 4h"],
-        permutations=100,
         seed=0,
         plot=False,
     )
-    print(gamma)
+    print(trend)
 
     print("\n--- Symmetric divergence score (mut vs wt) ---")
     ent = loc.entropy_score(
@@ -90,7 +88,6 @@ def main():
             subtype_variable="cell_type",
             sample_id="sample",
             label_order=["mut", "wt"],
-            permutations=100,
             seed=0,
             plot=False,
         )
