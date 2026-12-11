@@ -89,15 +89,6 @@ doi: https://doi.org/10.1101/2024.05.23.595582
   - Exact permutation p-values count the observed labelling once
     (`gene_source_score`); Monte-Carlo p-values can no longer be 0.
 
-* **v0.3.0**
-  - Native AnnData / SpatialData / MuData support — pass the object directly,
-    metadata is read from `.obs`.
-  - Added an option to save any plot to PDF via `pdf_file="file.pdf"`.
-  - Customisable colour palettes for bar, waffle, polar, and density plots.
-  - Density ridge plots support both `.obs` columns and gene/feature
-    expression (looked up in `adata.X`).
-  - Differential proportion barplots are sorted by fold-change.
-
 # Introduction
 
 Single-cell sequencing unveils a treasure trove into the biological and
@@ -126,8 +117,8 @@ proportion is dependent on sequencing date as a quality check.
 # Manual
 
 `lotsOfCells` accepts an `AnnData`, `SpatialData`, `MuData`, or a plain
-`pandas.DataFrame` containing the metadata. All visualisation and test
-functions share the same first arguments:
+`pandas.DataFrame` containing the metadata. All functions and test
+ share the following minimum arguments:
 
 - `sc_object`: an `AnnData` (or `SpatialData` / `MuData`), or a
   `pandas.DataFrame` with the metadata.
@@ -355,27 +346,15 @@ loc.polar_chart(meta, main_variable="cell_type",
                 subtype_variable="sample")
 ```
 
-### Reproducibility
-
-Every statistical function takes a `seed=` argument. Internally the
-package uses `numpy.random.default_rng(seed)` so the same seed gives the
-same numbers across runs and operating systems:
-
-```python
-results = loc.lots_of_cells(meta, main_variable="condition",
-                            subtype_variable="cell_type",
-                            sample_id="sample",
-                            label_order=["mut", "wt"], seed=42)
-```
-
 ### Differential proportion test — two conditions
 
 The headline feature of `lotsOfCells` is the comparison of class proportions
 between two conditions, with the **sample** (donor, patient, tissue section) as
 the unit of replication. Define the two labels and the direction of the
 contrast via `label_order` (the fold change is `label_order[0]` vs
-`label_order[1]`) and the sample of each cell via `sample_id`. Every group
-needs at least two samples.
+`label_order[1]`) and the sample of each cell via `sample_id`. You can also adjust 
+for covariates (e,g,: batch, sex, age...) via `covariates`.
+Every group needs at least two samples.
 
 ```python
 results = loc.lots_of_cells(
@@ -384,6 +363,7 @@ results = loc.lots_of_cells(
     subtype_variable="cell_type",
     sample_id="sample",
     label_order=["mut", "wt"],
+    covariates=["covariate_id"],
     seed=0,
 )
 print(results)
@@ -554,8 +534,11 @@ Numeric columns enter linearly (standardised); other columns are categorical
    covariates-only model is fitted, its residuals are shuffled among the samples
    (20,000 times) and added back to each sample's fitted value, and a
    studentised score statistic of the group is recomputed. `p.adj` (BH) uses
-   these p-values; the 95% CI refits the model on 1,000 bootstrap resamples of
-   the samples within each group.
+   these p-values. `sd.null` is the SD of the same null on the `groupFC` scale
+   (each shuffle's score divided by the information of the group term), so the
+   plot's band is comparable with the fold changes, as without covariates. The
+   95% CI refits the model on 1,000 bootstrap resamples of the samples within
+   each group.
 3. `percent_in_<label>` are standardised compositions: each group's predicted
    composition at every sample's own covariates, so `groupFC` is the log2 of
    their ratio (they need not sum exactly to one).
@@ -574,6 +557,19 @@ also when the older group had half the cells per sample.
 samples per group it was slightly liberal (about 0.06). A covariate whose
 effect is curved needs a curved form — for example add `age2 = age**2` as a
 second column, or bin it. Covariates are supported for two groups only.
+
+### Reproducibility
+
+Every statistical function takes a `seed=` argument. Internally the
+package uses `numpy.random.default_rng(seed)` so the same seed gives the
+same numbers across runs and operating systems:
+
+```python
+results = loc.lots_of_cells(meta, main_variable="condition",
+                            subtype_variable="cell_type",
+                            sample_id="sample",
+                            label_order=["mut", "wt"], seed=42)
+```
 
 ### Symmetric Divergence Score — global dysregulation in class proportions
 

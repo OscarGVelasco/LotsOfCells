@@ -181,8 +181,8 @@ def lots_of_cells(
     for every group, then the same columns and attrs. With covariates: ``groupFC`` is adjusted,
     ``percent_in_<A>``/``<B>`` are standardised compositions (each group's
     prediction at every sample's own covariates, weighted as above, so groupFC =
-    log2 of their ratio), ``sd.null`` is the SD of the studentised null, and
-    attrs add ``covariates`` (design columns), ``r2_group_on_covariates`` and
+    log2 of their ratio), ``sd.null`` is the SD of the Freedman–Lane null on the
+    log2 fold-change scale (p-values come from its studentised version), and attrs add ``covariates`` (design columns), ``r2_group_on_covariates`` and
     ``method``.
     """
     metadata = get_metadata(sc_object, table=table)
@@ -335,7 +335,7 @@ def _covariate_test(groups, covariable, samples, label_order, alternative, seed,
     m_a, m_b = standardised_means(beta, Z, w, eps)
 
     rng = np.random.default_rng(seed)
-    s_obs, s_null = freedman_lane(props, w, eps, g, Z, N_RELABEL, rng)
+    s_obs, s_null, sd_fc = freedman_lane(props, w, eps, g, Z, N_RELABEL, rng)
     p_vals = perm_pvalue(s_null, s_obs, False, alternative)
     p_adj = _bh_fdr(p_vals)
     p_min = perm_pmin(N_RELABEL, False)
@@ -371,7 +371,7 @@ def _covariate_test(groups, covariable, samples, label_order, alternative, seed,
             f"percent_in_{label_order[0]}": np.round(m_a, 3),
             f"percent_in_{label_order[1]}": np.round(m_b, 3),
             "p.adj": np.round(p_adj, 5),
-            "sd.null": s_null.std(axis=0, ddof=1),
+            "sd.null": sd_fc,                             # log2 FC scale, as without covariates
             "CI95low": np.nanquantile(boot_fc, 0.025, axis=0),
             "CI95high": np.nanquantile(boot_fc, 0.975, axis=0),
             "p.val": np.round(p_vals, 5),

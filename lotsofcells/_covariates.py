@@ -98,7 +98,10 @@ def freedman_lane(P: np.ndarray, w: np.ndarray, eps: float, group: np.ndarray, Z
                   n_perm: int, rng: np.random.Generator, chunk: int = 1000):
     """Studentised score statistic of ``group`` adjusted for ``Z`` and its Freedman–Lane null.
 
-    Returns ``(s_obs, s_null)``: (K,) and (n_perm, K).
+    Returns ``(s_obs, s_null, sd_fc)``: (K,), (n_perm, K) and (K,). The p-values come from
+    the studentised statistic; ``sd_fc`` is the SD of the same null on the log2 fold-change
+    scale, for reporting: each permuted score divided by the information of the group term
+    (a one-step estimate of its coefficient under that permutation) and by ln 2.
     """
     _, mu0 = fit_log_eps(P, Z, w, eps)
     r = P - mu0
@@ -106,21 +109,25 @@ def freedman_lane(P: np.ndarray, w: np.ndarray, eps: float, group: np.ndarray, Z
     A = np.einsum("ni,nj,nk->kij", Z, Z, wd)
     b = np.einsum("ni,n,nk->ki", Z, group, wd)
     coef = np.linalg.solve(A, b[..., None])[..., 0]
-    a = w[:, None] * (group[:, None] - Z @ coef.T)       # w · residualised group, (N, K)
+    g_res = group[:, None] - Z @ coef.T                  # residualised group, (N, K)
+    a = w[:, None] * g_res
     a2 = a ** 2
+    info = np.einsum("nk,nk->k", wd, g_res ** 2)         # information of the group term
 
     def stat(res):
         u = np.einsum("nk,...nk->...k", a, res)
         v = np.einsum("nk,...nk->...k", a2, res ** 2)
-        return u / np.sqrt(np.maximum(v, 1e-300))
+        return u, u / np.sqrt(np.maximum(v, 1e-300))
 
-    s_obs = stat(r)
+    _, s_obs = stat(r)
     s_null = np.empty((n_perm, P.shape[1]))
+    u_null = np.empty((n_perm, P.shape[1]))
     for start in range(0, n_perm, chunk):
         stop = min(start + chunk, n_perm)
         idx = np.argsort(rng.random((stop - start, P.shape[0])), axis=1)
-        s_null[start:stop] = stat(r[idx])
-    return s_obs, s_null
+        u_null[start:stop], s_null[start:stop] = stat(r[idx])
+    sd_fc = u_null.std(axis=0, ddof=1) / np.maximum(info, 1e-300) / np.log(2)
+    return s_obs, s_null, sd_fc
 
 
 def standardised_means(beta: np.ndarray, Z: np.ndarray, w: np.ndarray, eps: float):

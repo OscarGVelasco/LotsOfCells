@@ -82,6 +82,20 @@ def test_true_effect_kept():
     assert adj.attrs["covariates"] == ["age", "sex[male]"]
 
 
+def test_sd_null_on_fc_scale():
+    """sd.null with covariates is on the log2 FC scale, as without them (the plot draws it as
+    ± sd.null around 0). It used to be the SD of the studentised statistic, about 1 for every
+    type, so significant fold changes fell inside the band. Unrelated covariates leave it close
+    to the unadjusted one; age, which drives T_naive, narrows T_naive's null."""
+    df = make_cells(n_per_group=10, confounded=False, effect=np.log(2))
+    raw, adj = run(df), run(df, covariates=["age", "sex"])
+    ratio = (adj["sd.null"] / raw["sd.null"]).drop("T_naive")
+    assert ratio.between(0.6, 1.6).all(), ratio
+    assert adj.loc["T_naive", "sd.null"] < 0.7 * raw.loc["T_naive", "sd.null"]
+    assert adj["sd.null"].max() < 0.5, adj["sd.null"]
+    assert adj.loc["B", "p.val"] < 0.01 and abs(adj.loc["B", "groupFC"]) > 2 * adj.loc["B", "sd.null"]
+
+
 def test_standardised_composition():
     df = make_cells()
     counts, order, gidx, n_s = sample_count_matrix(df.group.to_numpy(), df["sample"].to_numpy(),
